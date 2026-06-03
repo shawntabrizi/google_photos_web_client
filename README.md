@@ -31,6 +31,12 @@ client = Client(cookies_txt, account_index=1)
 
 An `account_index` that is not present in the cookies raises a `ValueError`.
 
+## Cookie refresh
+
+Google rotates session cookies (`SIDCC`, `__Secure-1PSIDTS`, ...) every ~15 minutes of activity. The client writes rotated cookies back to `cookies_txt_path` after each request so the session stays valid across runs. Pass `persist_cookies=False` to leave the file untouched (the session will then expire shortly after the first run's rotation).
+
+For this to work the exported session must not be used anywhere else — follow the cookie extraction steps below and never reopen the session in the browser, otherwise the browser and this client will rotate the same session out from under each other.
+
 ## Proper way to extract the cookies
 
 1. Install [Get cookies.txt LOCALLY](https://chromewebstore.google.com/detail/Get%20cookies.txt%20LOCALLY/cclelndahbckbenkjhflpdbgdldlbecc)

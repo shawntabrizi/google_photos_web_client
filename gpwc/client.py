@@ -20,29 +20,37 @@ class Client:
         self,
         cookies_txt_path: str | Path,
         account_index: int = 0,
+        persist_cookies: bool = True,
         log_level: Literal["INFO", "DEBUG", "WARNING", "ERROR", "CRITICAL"] = "INFO",
     ) -> None:
         """
         :param cookies_txt_path: Path to a netscape cookies.txt file.
         :param account_index: Index of the Google account to use when the cookies hold a
             multi-login session (the `N` in photos.google.com/u/N/).
+        :param persist_cookies: Write rotated session cookies back to cookies_txt_path after
+            each request, so the session survives Google's token rotation across runs.
         :param log_level: Logging level.
         """
         self.cookies_txt_path = cookies_txt_path
         self.account_index = account_index
+        self.persist_cookies = persist_cookies
         self.base_path = f"/u/{account_index}/" if account_index else "/"
         self.logger = utils.create_logger(log_level)
         self.session = utils.new_session_with_retries()
         self.load_cookies_in_session()
         self.global_data = self.get_global_data()
         self.logger.info(f"Account: {self.global_data['oPEP7c']}")
+        if self.persist_cookies:
+            self.save_cookies_to_file()
 
     def __enter__(self):
         """Enter"""
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        """Exit"""
+        """Dump session cookies to file on exit"""
+        if self.persist_cookies:
+            self.save_cookies_to_file()
 
     def load_cookies_in_session(self) -> None:
         """Load cookies from cookies.txt and upate session cookies with them"""
@@ -68,6 +76,13 @@ class Client:
         cookie_jar = MozillaCookieJar(path)
         cookie_jar.load(ignore_discard=True, ignore_expires=True)
         return cookie_jar
+
+    def save_cookies_to_file(self) -> None:
+        """Write session cookies back to cookies.txt, preserving all cookie metadata"""
+        cookie_jar = MozillaCookieJar(self.cookies_txt_path)
+        for cookie in self.session.cookies:
+            cookie_jar.set_cookie(cookie)
+        cookie_jar.save(ignore_discard=True, ignore_expires=True)
 
     def prepare_payload(self, payload: Payload) -> list:
         """Prepare payload for api request"""
@@ -102,6 +117,9 @@ class Client:
         response = self.session.post(url, data=payload_encoded, params=querystring)
 
         response.raise_for_status()
+
+        if self.persist_cookies:
+            self.save_cookies_to_file()
 
         pared_responses = self.parse_api_response(response.text, _payloads)
         if isinstance(payloads, Payload):
